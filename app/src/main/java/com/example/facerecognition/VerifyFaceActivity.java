@@ -164,41 +164,30 @@ public class VerifyFaceActivity extends AppCompatActivity {
         }
 
         try {
+            // 1️⃣ Liveness check (DO NOT BLOCK YET)
             boolean isLive = spoofHelper.isLiveFace(faceBitmap);
-            if (!isLive) {
-                Toast.makeText(this,
-                        "⚠️ Liveness unclear. Please blink or move face slightly",
-                        Toast.LENGTH_SHORT).show();
-                // Allow registration
-            }
 
-
+            // 2️⃣ Get face embedding
             float[] capturedEmbedding = faceHelper.getEmbedding(faceBitmap);
-
             if (capturedEmbedding == null || capturedEmbedding.length == 0) {
                 tvResult.setText("Failed to extract face features ❌");
                 return;
             }
 
-            Log.d(TAG, "Captured embedding size: " + capturedEmbedding.length);
-
-            // Normalize
             normalizeVector(capturedEmbedding);
 
-            // Scan all registered persons
+            // 3️⃣ Load registered faces
             File[] personDirs = root.listFiles();
             if (personDirs == null || personDirs.length == 0) {
                 tvResult.setText("No registered persons found ❌");
                 return;
             }
 
-            Log.d(TAG, "Found " + personDirs.length + " registered persons");
-
             String bestMatch = null;
             double bestSimilarity = -1.0;
             double threshold = 0.65;
 
-
+            // 4️⃣ Compare embeddings
             for (File personDir : personDirs) {
                 if (!personDir.isDirectory()) continue;
 
@@ -207,27 +196,33 @@ public class VerifyFaceActivity extends AppCompatActivity {
 
                 double similarity = cosineSimilarity(capturedEmbedding, avgEmbedding);
 
-                Log.d(TAG, "Similarity with " + personDir.getName() + ": " +
-                        String.format("%.4f", similarity));
-
                 if (similarity > bestSimilarity) {
                     bestSimilarity = similarity;
                     bestMatch = personDir.getName();
                 }
             }
 
-            // Show result
+            // 5️⃣ FINAL DECISION
             if (bestMatch != null && bestSimilarity > threshold) {
-                tvResult.setText(String.format("✅ MATCHED: %s (%.1f%%)",
-                        bestMatch, bestSimilarity * 100));
-                Log.d(TAG, "✅ MATCH FOUND: " + bestMatch + " (" + (bestSimilarity * 100) + "%)");
-            } else if (bestMatch != null) {
-                tvResult.setText(String.format("❌ NO MATCH (closest: %s, %.1f%%)",
-                        bestMatch, bestSimilarity * 100));
-                Log.d(TAG, "❌ No match - closest was " + bestMatch + " (" + (bestSimilarity * 100) + "%)");
+
+                // Photo / screenshot of SAME person
+                if (!isLive) {
+                    tvResult.setText("❌ MATCHED BUT NOT LIVE: " + bestMatch);
+                    return;
+                }
+
+                // Live + same person
+                tvResult.setText("✅ VERIFIED: " + bestMatch);
+                return;
+            }
+
+// Different person (live or photo) → show name
+            if (bestMatch != null) {
+                tvResult.setText("❌ FACE NOT RECOGNIZED ");
             } else {
                 tvResult.setText("❌ FACE NOT RECOGNIZED");
             }
+
 
         } catch (Exception e) {
             Log.e(TAG, "Verification error", e);
